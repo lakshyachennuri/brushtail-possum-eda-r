@@ -40,3 +40,4 @@ An end-to-end statistical and exploratory analysis of **104 Brushtail Possum rec
 2. Install required R packages:
    ```r
    install.packages(c("tidyverse", "forcats", "reshape2"))
+3. Update the read_csv() path to point to possum.csv and run all chunks in RStudio.
