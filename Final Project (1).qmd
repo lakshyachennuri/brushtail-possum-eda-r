@@ -1,0 +1,351 @@
+---
+title: "Final Project: Morphological Variation in Brushtail Possums"
+author: "Lakshya Chennuri"
+date: "2025-11-05"
+format:
+  html:
+    embed-resources: true
+editor: visual
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Possum Project Setup
+
+```{r}
+# Load necessary libraries
+library(tidyverse)
+library(forcats) # For factor manipulation
+library(reshape2) # For correlation heatmap
+```
+
+## Introduction
+
+The brushtail possum (*Trichosurus vulpecula*) is a common marsupial in Australia and Tasmania. Morphological data, such as head length, skull width, and body length, can reveal sexual dimorphism and regional variation.
+
+**Research Questions:**
+
+1.  Are there statistically significant differences in morphology between male and female possums?
+
+2.  Do possums from Victoria differ morphologically compared to possums from other regions?
+
+3.  Can morphological traits predict the population (region) of a possum?
+
+4.  Are any morphological traits correlated with each other?
+
+This project uses the Kaggle Possum Regression Dataset to explore these questions through data cleaning, visualization, and statistical modeling in R.
+
+## Data Description
+
+The dataset contains 104 observations and 13+ morphological variables:
+
+-   `Pop`: Population/Region (Vic or other)
+
+-   `sex`: Male or Female
+
+-   `age`: Age of the possum
+
+-   `hdlngth`: Head length (mm)
+
+-   `skullw`: Skull width (mm)
+
+-   `totlngth`: Total length (cm)
+
+-   `taill`: Tail length (cm)
+
+-   `footlgth`, `earconch`, `eye`, `chest`, `belly`, etc
+
+```{r}
+# Load dataset
+possum <- read_csv("~/Downloads/possum.csv")
+
+# Inspect dataset
+glimpse(possum)
+summary(possum)
+colSums(is.na(possum))
+```
+
+## Data Cleaning and Wrangling
+
+We convert categorical variables to factors and create age groups to explore developmental differences.
+
+```{r}
+possum <- possum %>%
+  mutate(
+    sex = factor(sex, levels = c("m", "f"), labels = c("Male",
+                                                       "Female")),
+    Pop = factor(Pop, levels = c("Vic", "other"), labels = c("Victoria", "Other")),
+    age_group = case_when(
+      age < 3 ~ "Young",
+      age <= 6 ~ "Adult",
+      TRUE ~ "Old"
+      )
+    )
+
+# Check for missing values
+colSums(is.na(possum))
+
+# Remove rows with missing morphological measurements
+possum <- possum %>% drop_na(hdlngth, skullw, totlngth, taill, footlgth, earconch, eye, chest, belly)
+
+#Rows with missing data are now removed to ensure accurate analyses and plots
+```
+
+## Exploratory Data Analysis (EDA)
+
+#### 1. Boxplot: Head Length by Sex
+
+***Explanation***: This plot compares the distribution of head length between male and female possums. Boxplots show the median, interquartile range, and potential outliers, making them ideal for visualizing group differences.
+
+***Interpretation***: Male possums appear to have slightly greater head length on average, and the distribution is shifted upward compared to females. This suggests sexual dimorphism in cranial morphology, which is later confirmed through t-tests.
+
+```{r}
+# Purpose: Compare head length between sexes
+ggplot(possum, aes(x = sex, y = hdlngth, fill = sex)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(title = "Head Length by Sex",
+       x = "Sex",
+       y = "Head Length (mm)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+#### 2. Scatterplot: Total Length vs. Tail Length by Population
+
+***Explanation***:This visualization shows how total body length and tail length relate across two regional groups (Victoria vs Other). Color coding highlights differences between populations.
+
+***Interpretation***: Both groups show a clear positive relationship between total length and tail length. However, the Victoria population appears to cluster differently, suggesting regional variation in overall body proportions.
+
+```{r}
+# Purpose: Explore the relationship between total length and tail length, grouped by population
+ggplot(possum, aes(x = taill, y = totlngth, color = Pop)) +
+  geom_point(size = 3, alpha = 0.7) +
+  labs(title = "Total Length vs Tail Length by Population",
+       x = "Tail Length (cm)",
+       y = "Total Length (cm)",
+       color = "Population") +
+  theme_minimal()
+```
+
+#### 3. Histogram: Skull Width Distribution by Sex
+
+***Explanation***: Histograms display the frequency distribution of skull width for males and females. This helps visualize shape, spread, and central tendency.
+
+***Interpretation***: The distributions show that male possums tend to have slightly wider skulls. The shape and spread are similar between sexes, but male values are shifted toward higher measurements, supporting sexual dimorphism.
+
+```{r}
+# Purpose: Examine the distribution of skull width and potential differences between sexes
+ggplot(possum, aes(x = skullw, fill = sex)) +
+  geom_histogram(position = "dodge", bins = 15, alpha = 0.7) +
+  labs(title = "Distribution of Skull Width by Sex",
+       x = "Skull Width (mm)",
+       y = "Count") +
+  theme_minimal()
+```
+
+#### 4. Boxplot: Tail Length by Population
+
+***Explanation***: This graph compares tail length between possums from Victoria and other regions using a boxplot to clearly show group differences.
+
+***Interpretation***: The Victoria population tends to have shorter tails on average. This difference is biologically plausible if environmental pressures vary between habitats.
+
+```{r}
+# Purpose: Explore differences in tail length by population
+ggplot(possum, aes(x = Pop, y = taill, fill = Pop)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(title = "Tail Length by Population",
+       x = "Population",
+       y = "Tail Length (cm)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+#### 5. Boxplot: Total Length by Age Group
+
+***Explanation***: This plot uses age categories (young, adult, old) to visualize developmental trends.
+
+***Interpretation***: Total length increases between young and adult possums, then plateaus. This is consistent with typical mammalian growth patterns, where most structural development occurs early in life.
+
+```{r}
+# Purpose: Examine morphological differences by age group
+ggplot(possum, aes(x = age_group, y = totlngth, fill = age_group)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(title = "Total Length by Age Group",
+       x = "Age Group",
+       y = "Total Length (cm)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+#### 6. Correlation Heatmap of Morphological Traits
+
+***Explanation***: A heatmap helps evaluate linear relationships between all numerical morphological variables. Strong correlations indicate redundancy or potential combined biological meaning.
+
+***Interpretation***: Total length, tail length, and head length are strongly correlated. This suggests these variables scale together with overall body size. Other traits show moderate correlations, indicating multiple dimensions of morphological variation.
+
+```{r}
+# Purpose: Visualize correlations between continuous morphological variables
+morph_data <- possum %>% 
+  select(hdlngth, skullw, totlngth, taill, footlgth, eye, chest, belly)
+cor_matrix <- cor(morph_data, use = "complete.obs")
+cor_long <- melt(cor_matrix)
+
+ggplot(cor_long, aes(x = Var1, y = Var2, fill = value)) +
+  geom_tile() +
+  geom_text(aes(label = round(value, 2)), color = "white", size = 3) +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0) +
+  labs(title = "Correlation Heatmap of Morphological Traits") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+## Statistical Analysis
+
+#### 1. T-tests: Morphology by Sex
+
+***Explanation***: Two-sample t-tests compare mean measurements between male and female possums to evaluate sexual dimorphism.
+
+***Interpretation***: Significant results for head length and skull width support the claim that males are morphologically larger in certain cranial features. This aligns with known marsupial biology.
+
+```{r}
+# Purpose: Test for significant differences between males and females
+t.test(hdlngth ~ sex, data = possum)
+t.test(skullw ~ sex, data = possum)
+t.test(totlngth ~ sex, data = possum)
+t.test(taill ~ sex, data = possum)
+```
+
+#### 2. T-tests: Morphology by Population
+
+***Explanation***: These tests compare morphological traits between Victoria and other regions.
+
+***Interpretation***: Tail length and total length differ significantly by region, suggesting ecological or geographic influences on morphology.
+
+```{r}
+# Purpose: Test for significant differences between populations
+t.test(hdlngth ~ Pop, data = possum)
+t.test(skullw ~ Pop, data = possum)
+t.test(totlngth ~ Pop, data = possum)
+t.test(taill ~ Pop, data = possum)
+```
+
+#### 3. Linear Regression: Predict Head Length
+
+***Explanation***: This model identifies which variables best predict head length and evaluates how strongly head length depends on overall body dimensions.
+
+***Interpretation***: Total length, skull width, and tail length contribute significantly to predicting head length. These results reinforce the strong size-correlation observed in the heatmap.
+
+```{r}
+# Purpose: Determine which traits predict head length
+lm1 <- lm(hdlngth ~ totlngth + taill + skullw + footlgth, data = possum)
+summary(lm1)
+```
+
+#### 4. Logistic Regression: Predict Population from Morphology
+
+***Explanation***: A logistic regression evaluates whether morphology can predict if a possum is from Victoria or elsewhere.
+
+***Interpretation***: While the model shows some predictive ability, morphology alone is not a strong classifier of population. This suggests that population differences exist, but not strongly enough to make individual predictions reliable.
+
+```{r}
+# Purpose: Determine if morphological traits can predict population
+glm1 <- glm(Pop ~ hdlngth + skullw + totlngth + taill, data = possum, family = binomial)
+summary(glm1)
+```
+
+## Visualization of Results
+
+#### 1. Regression: Head Length vs Total Length
+
+***Explanation***: This graph overlays the regression line on a scatterplot of total length vs. head length to illustrate model fit.
+
+***Interpretation***: The positive slope confirms that head length increases with total length. The spread around the line indicates natural variation.
+
+```{r}
+ggplot(possum, aes(x = totlngth, y = hdlngth, color = sex)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(title = "Head Length vs Total Length with Regression Fit",
+       x = "Total Length (cm)",
+       y = "Head Length (mm)") +
+  theme_minimal()
+```
+
+#### 2. Population Prediction Visualization
+
+***Explanation***: This plot compares predicted population labels with actual labels to illustrate classification accuracy.
+
+***Interpretation***: Clear separation indicates successful predictions, while overlap demonstrates misclassification. The model predicts some possums correctly but confuses others, which aligns with the moderate accuracy observed in the statistical output.
+
+```{r}
+# Graph One: Actual Population Only
+ggplot(possum, aes(x = totlngth, y = hdlngth, color = Pop)) +
+  geom_point(size = 3, alpha = 0.7) +
+  labs(
+    title = "Actual Population (Victoria vs Other)",
+    x = "Total Length (cm)",
+    y = "Head Length (mm)",
+    color = "Actual Pop"
+  ) +
+  theme_minimal()
+
+# Graph Two: Predicted Population Only
+possum_pred <- possum %>%
+  mutate(pred_pop = ifelse(predict(glm1, type = "response") > 0.5,
+                           "Victoria", "Other"))
+
+ggplot(possum_pred, aes(x = totlngth, y = hdlngth, color = pred_pop)) +
+  geom_point(size = 3, alpha = 0.7) +
+  labs(
+    title = "Predicted Population from Logistic Regression",
+    x = "Total Length (cm)",
+    y = "Head Length (mm)",
+    color = "Predicted Pop"
+  ) +
+  theme_minimal()
+
+# Graph Three: Combined Comparison Plot (Overlay)
+possum_compare <- possum_pred %>%
+  select(totlngth, hdlngth, Pop, pred_pop) %>%
+  rename(actual = Pop,
+         predicted = pred_pop) %>%
+  tidyr::pivot_longer(
+    cols = c(actual, predicted),
+    names_to = "type",
+    values_to = "pop_value"
+  )
+
+ggplot(possum_compare,
+       aes(x = totlngth, y = hdlngth, color = pop_value)) +
+  geom_point(size = 3, alpha = 0.7) +
+  facet_wrap(~ type) +
+  scale_color_manual(values = c("Victoria" = "#1f77b4", "Other" = "#ff7f0e")) +
+  labs(
+    title = "Actual vs Predicted Population (Side-by-Side Comparison)",
+    x = "Total Length (cm)",
+    y = "Head Length (mm)",
+    color = "Population"
+  ) +
+  theme_minimal()
+
+```
+
+## Conclusion
+
+-   **Sex Differences:** T-tests show significant differences in head length and skull width between males and females, confirming sexual dimorphism.
+
+-   **Population Differences:** Tail length and total length differ between Victoria and other regions, suggesting regional variation.
+
+-   **Age Effects:** Boxplots reveal developmental trends with age in total length.
+
+-   **Correlations:** Heatmap shows strong correlations between total length, tail length, and head length.
+
+-   **Regression:** Linear regression identifies total length, tail length, skull width, and foot length as predictors of head length.
+
+-   **Population Prediction:** Logistic regression demonstrates moderate predictive power for population from morphological traits.
+
+-   **Biological Insight:** Morphological variation likely reflects adaptation to local environments and sexual selection pressures
+
+This analysis provides a comprehensive examination of morphological variation in brushtail possums. Across multiple visualizations and statistical tests, the results consistently show evidence of sexual dimorphism, with males exhibiting larger cranial traits such as head length and skull width. Regional differences are also present: possums from Victoria tend to have shorter tails and slightly different body proportions compared to those from other regions. Age plays a meaningful role in morphology, with clear developmental increases in total length from youth to adulthood. Strong correlations among total length, head length, and tail length indicate that body-size traits scale together. Linear regression confirms that these features significantly predict head length, while logistic regression shows that morphology provides only moderate ability to classify population origin. Together, these findings suggest that both biological sex and local environmental pressures shape morphological diversity in brushtail possums. The study demonstrates how descriptive statistics, visualization, and modeling can be integrated to draw meaningful biological conclusions.
